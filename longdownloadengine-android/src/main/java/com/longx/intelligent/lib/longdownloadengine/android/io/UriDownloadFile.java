@@ -36,8 +36,18 @@ public class UriDownloadFile implements DownloadFile {
 
     @Override
     public boolean exists() {
-        DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
-        return documentFile != null && documentFile.exists();
+        if (uri == null) return false;
+        try {
+            DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
+            if (documentFile != null && documentFile.exists()) {
+                return true;
+            }
+        } catch (Exception ignored) {}
+        try (ParcelFileDescriptor pfd = context.getContentResolver().openFileDescriptor(uri, "r")) {
+            return pfd != null;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     @Override
