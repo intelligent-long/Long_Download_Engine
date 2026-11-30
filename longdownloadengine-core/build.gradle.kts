@@ -6,7 +6,7 @@ plugins {
 group = "com.longx.intelligent.lib.longdownloadengine"
 version = "1.0"
 val artifact = "longdownloadengine-core"
-val buildTime = "2026 年 9 月 27 日"
+val buildTime = "2026 年 12 月 1 日"
 
 val generatedSourcesDir = layout.projectDirectory.dir("src/main/java")
 
@@ -65,4 +65,5 @@ dependencies {
     implementation(platform("com.squareup.okhttp3:okhttp-bom:5.4.0"))
     implementation("com.squareup.okhttp3:okhttp")
     implementation("com.squareup.okhttp3:logging-interceptor")
+    implementation("com.squareup.retrofit2:converter-jackson:2.9.0")
 }

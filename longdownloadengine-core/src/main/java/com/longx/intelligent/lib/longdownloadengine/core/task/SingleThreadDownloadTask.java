@@ -5,18 +5,20 @@ import com.longx.intelligent.lib.longdownloadengine.core.client.HttpClient;
 import com.longx.intelligent.lib.longdownloadengine.core.client.Proxy;
 import com.longx.intelligent.lib.longdownloadengine.core.downloader.Downloader;
 import com.longx.intelligent.lib.longdownloadengine.core.downloader.DownloaderInterface;
+import com.longx.intelligent.lib.longdownloadengine.core.io.DownloadFile;
+import com.longx.intelligent.lib.longdownloadengine.core.io.FileRecord;
+import com.longx.intelligent.lib.longdownloadengine.core.io.FileRecordRestorerRegistry;
+import com.longx.intelligent.lib.longdownloadengine.core.io.JavaDownloadFile;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.CompletedYier;
+import com.longx.intelligent.lib.longdownloadengine.core.yier.ElapsedTimeYier;
+import com.longx.intelligent.lib.longdownloadengine.core.yier.ErrorYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.ExitYier;
-import com.longx.intelligent.lib.longdownloadengine.core.yier.StatusChangeYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.ProgressIncreaseYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.ProgressYier;
-import com.longx.intelligent.lib.longdownloadengine.core.io.DownloadFile;
-import com.longx.intelligent.lib.longdownloadengine.core.io.JavaDownloadFile;
-import com.longx.intelligent.lib.longdownloadengine.core.yier.ErrorYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.RemainingTimeYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.SpeedYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.StartYier;
-import com.longx.intelligent.lib.longdownloadengine.core.yier.ElapsedTimeYier;
+import com.longx.intelligent.lib.longdownloadengine.core.yier.StatusChangeYier;
 
 import java.io.File;
 import java.io.IOException;
@@ -68,7 +70,7 @@ public class SingleThreadDownloadTask implements DownloaderInterface<SingleThrea
     public static class TaskStates {
         private int status;
         private String url;
-        private DownloadFile destFile;
+        private FileRecord destFileRecord;
         private Map<String, String> headers;
         private transient Proxy proxy;
         private String tag;
@@ -79,84 +81,39 @@ public class SingleThreadDownloadTask implements DownloaderInterface<SingleThrea
         public TaskStates() {
         }
 
-        public String getUrl() {
-            return url;
-        }
+        public String getUrl() { return url; }
+        public void setUrl(String url) { this.url = url; }
 
-        public void setUrl(String url) {
-            this.url = url;
-        }
+        public FileRecord getDestFileRecord() { return destFileRecord; }
+        public void setDestFileRecord(FileRecord destFileRecord) { this.destFileRecord = destFileRecord; }
 
-        public DownloadFile getDestFile() {
-            return destFile;
-        }
+        public Map<String, String> getHeaders() { return headers; }
+        public void setHeaders(Map<String, String> headers) { this.headers = headers; }
 
-        public void setDestFile(DownloadFile destFile) {
-            this.destFile = destFile;
-        }
+        public Proxy getProxy() { return proxy; }
+        public void setProxy(Proxy proxy) { this.proxy = proxy; }
 
-        public Map<String, String> getHeaders() {
-            return headers;
-        }
+        public String getTag() { return tag; }
+        public void setTag(String tag) { this.tag = tag; }
 
-        public void setHeaders(Map<String, String> headers) {
-            this.headers = headers;
-        }
+        public long getDownloaded() { return downloaded; }
+        public void setDownloaded(long downloaded) { this.downloaded = downloaded; }
 
-        public Proxy getProxy() {
-            return proxy;
-        }
+        public int getMaxRetryCount() { return maxRetryCount; }
+        public void setMaxRetryCount(int maxRetryCount) { this.maxRetryCount = maxRetryCount; }
 
-        public void setProxy(Proxy proxy) {
-            this.proxy = proxy;
-        }
+        public boolean isFollowRedirects() { return followRedirects; }
+        public void setFollowRedirects(boolean followRedirects) { this.followRedirects = followRedirects; }
 
-        public String getTag() {
-            return tag;
-        }
-
-        public void setTag(String tag) {
-            this.tag = tag;
-        }
-
-        public long getDownloaded() {
-            return downloaded;
-        }
-
-        public void setDownloaded(long downloaded) {
-            this.downloaded = downloaded;
-        }
-
-        public int getMaxRetryCount() {
-            return maxRetryCount;
-        }
-
-        public void setMaxRetryCount(int maxRetryCount) {
-            this.maxRetryCount = maxRetryCount;
-        }
-
-        public boolean isFollowRedirects() {
-            return followRedirects;
-        }
-
-        public void setFollowRedirects(boolean followRedirects) {
-            this.followRedirects = followRedirects;
-        }
-
-        public int getStatus() {
-            return status;
-        }
-
-        public void setStatus(int status) {
-            this.status = status;
-        }
+        public int getStatus() { return status; }
+        public void setStatus(int status) { this.status = status; }
     }
 
     public TaskStates exit() {
         stopDownload();
         TaskStates states = new TaskStates();
         states.setUrl(this.url);
-        states.setDestFile(downloader.getDestFile());
+        states.setDestFileRecord(downloader.getDestFile() != null ? downloader.getDestFile().toRecord() : null);
         states.setHeaders(downloader.getHeaders());
         states.setProxy(downloader.getProxy());
         states.setTag(downloader.getTag());
@@ -175,7 +132,11 @@ public class SingleThreadDownloadTask implements DownloaderInterface<SingleThrea
         if (status == null || status.getStatus() == STATUS_COMPLETED) {
             return null;
         }
-        SingleThreadDownloadTask task = new SingleThreadDownloadTask(status.getUrl(), status.getDestFile());
+        DownloadFile restoredDestFile = null;
+        if (status.getDestFileRecord() != null) {
+            restoredDestFile = FileRecordRestorerRegistry.restore(status.getDestFileRecord());
+        }
+        SingleThreadDownloadTask task = new SingleThreadDownloadTask(status.getUrl(), restoredDestFile);
         if (status.getHeaders() != null) {
             task.setHeaders(status.getHeaders());
         }
@@ -369,6 +330,11 @@ public class SingleThreadDownloadTask implements DownloaderInterface<SingleThrea
     @Override
     public long getDownloaded() {
         return downloader.getDownloaded();
+    }
+
+    @Override
+    public double getProgress() {
+        return getDownloaded() / (double) getLength();
     }
 
     @Override

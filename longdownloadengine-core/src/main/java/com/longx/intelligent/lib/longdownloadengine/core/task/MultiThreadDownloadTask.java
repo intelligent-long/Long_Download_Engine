@@ -6,21 +6,23 @@ import com.longx.intelligent.lib.longdownloadengine.core.client.HttpClient;
 import com.longx.intelligent.lib.longdownloadengine.core.client.Proxy;
 import com.longx.intelligent.lib.longdownloadengine.core.downloader.DownloaderInterface;
 import com.longx.intelligent.lib.longdownloadengine.core.downloader.PartDownloader;
+import com.longx.intelligent.lib.longdownloadengine.core.io.DownloadFile;
+import com.longx.intelligent.lib.longdownloadengine.core.io.FileRecord;
+import com.longx.intelligent.lib.longdownloadengine.core.io.FileRecordRestorerRegistry;
+import com.longx.intelligent.lib.longdownloadengine.core.io.JavaDownloadFile;
 import com.longx.intelligent.lib.longdownloadengine.core.io.SpeedLimiter;
 import com.longx.intelligent.lib.longdownloadengine.core.value.Value;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.CompletedYier;
+import com.longx.intelligent.lib.longdownloadengine.core.yier.ElapsedTimeYier;
+import com.longx.intelligent.lib.longdownloadengine.core.yier.ErrorYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.ExitYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.PartProgressYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.ProgressIncreaseYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.ProgressYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.RemainingTimeYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.SpeedYier;
-import com.longx.intelligent.lib.longdownloadengine.core.yier.StatusChangeYier;
-import com.longx.intelligent.lib.longdownloadengine.core.yier.ElapsedTimeYier;
-import com.longx.intelligent.lib.longdownloadengine.core.io.DownloadFile;
-import com.longx.intelligent.lib.longdownloadengine.core.io.JavaDownloadFile;
-import com.longx.intelligent.lib.longdownloadengine.core.yier.ErrorYier;
 import com.longx.intelligent.lib.longdownloadengine.core.yier.StartYier;
+import com.longx.intelligent.lib.longdownloadengine.core.yier.StatusChangeYier;
 
 import java.io.File;
 import java.io.IOException;
@@ -51,6 +53,8 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
     private volatile Proxy proxy;
     private volatile boolean followRedirects = true;
     private volatile boolean fallbackToSingleThread = true;
+    private volatile boolean supportRange = true;
+    private volatile InspectResult inspectResult;
     private volatile boolean ignoreFileCheck = false;
     private volatile ProgressYier progressYier;
     private volatile long progressIntervalMs = 0;
@@ -77,7 +81,7 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
     private volatile long currentElapsedTime = 0;
     private volatile ScheduledExecutorService timerScheduler;
     private final List<DownloadSegment> activeSegments = new CopyOnWriteArrayList<>();
-    private volatile List<SegmentStates> initialSegmentStatusses;
+    private volatile List<SegmentStates> initialSegmentStatuses;
     private volatile CountDownLatch syncLatch;
     private volatile boolean useSegmentTags = true;
     private volatile SpeedLimiter speedLimiter;
@@ -153,6 +157,14 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
 
     public boolean isUseSegmentTags() {
         return useSegmentTags;
+    }
+
+    public boolean isSupportRange() {
+        return supportRange;
+    }
+
+    public InspectResult getInspectResult() {
+        return inspectResult;
     }
 
     public MultiThreadDownloadTask setStatusChangeYier(StatusChangeYier statusChangeYier) {
@@ -395,7 +407,7 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
     public static class TaskStates {
         private int status;
         private String url;
-        private DownloadFile destFile;
+        private FileRecord destFileRecord;
         private int threadCount;
         private Map<String, String> headers;
         private Proxy proxy;
@@ -405,6 +417,8 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
         private int maxRetryCount;
         private boolean followRedirects;
         private boolean fallbackToSingleThread;
+        private boolean supportRange = true;
+        private InspectResult inspectResult;
         private List<SegmentStates> segmentStatusses;
         private boolean useSegmentTags = true;
         private Exception failedException;
@@ -424,12 +438,12 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
             this.url = url;
         }
 
-        public DownloadFile getDestFile() {
-            return destFile;
+        public FileRecord getDestFileRecord() {
+            return destFileRecord;
         }
 
-        public void setDestFile(DownloadFile destFile) {
-            this.destFile = destFile;
+        public void setDestFileRecord(FileRecord destFileRecord) {
+            this.destFileRecord = destFileRecord;
         }
 
         public int getThreadCount() {
@@ -504,6 +518,22 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
             this.fallbackToSingleThread = fallbackToSingleThread;
         }
 
+        public boolean isSupportRange() {
+            return supportRange;
+        }
+
+        public void setSupportRange(boolean supportRange) {
+            this.supportRange = supportRange;
+        }
+
+        public InspectResult getInspectResult() {
+            return inspectResult;
+        }
+
+        public void setInspectResult(InspectResult inspectResult) {
+            this.inspectResult = inspectResult;
+        }
+
         public List<SegmentStates> getSegmentStatuss() {
             return segmentStatusses;
         }
@@ -538,7 +568,7 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
         TaskStates states = new TaskStates();
         states.setStatus(status.get());
         states.setUrl(this.url);
-        states.setDestFile(this.destFile);
+        states.setDestFileRecord(this.destFile != null ? this.destFile.toRecord() : null);
         states.setThreadCount(this.threadCount);
         states.setHeaders(this.headers);
         states.setProxy(this.proxy);
@@ -548,6 +578,8 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
         states.setMaxRetryCount(this.maxRetryCount);
         states.setFollowRedirects(this.followRedirects);
         states.setFallbackToSingleThread(this.fallbackToSingleThread);
+        states.setSupportRange(this.supportRange);
+        states.setInspectResult(this.inspectResult);
         states.setUseSegmentTags(this.useSegmentTags);
         states.setFailedException(this.failedException);
         List<SegmentStates> segmentStatusses = new ArrayList<>();
@@ -562,8 +594,8 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
                 ss.setTag(segment.downloader.getTag());
                 segmentStatusses.add(ss);
             }
-        } else if (initialSegmentStatusses != null) {
-            segmentStatusses.addAll(initialSegmentStatusses);
+        } else if (initialSegmentStatuses != null) {
+            segmentStatusses.addAll(initialSegmentStatuses);
         }
         states.setSegmentStatuss(segmentStatusses);
         ExitYier<TaskStates> exitYie = this.exitYier;
@@ -575,7 +607,11 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
 
     public static MultiThreadDownloadTask buildUnfinishedInstance(TaskStates status) {
         if (status == null || status.getStatus() == STATUS_COMPLETED) return null;
-        MultiThreadDownloadTask task = new MultiThreadDownloadTask(status.getUrl(), status.getDestFile(), status.getThreadCount());
+        DownloadFile restoredDestFile = null;
+        if (status.getDestFileRecord() != null) {
+            restoredDestFile = FileRecordRestorerRegistry.restore(status.getDestFileRecord());
+        }
+        MultiThreadDownloadTask task = new MultiThreadDownloadTask(status.getUrl(), restoredDestFile, status.getThreadCount());
         task.status.set(status.getStatus());
         if (status.getHeaders() != null) task.setHeaders(status.getHeaders());
         if (status.getProxy() != null) task.setProxy(status.getProxy());
@@ -585,9 +621,16 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
         task.setMaxRetryCount(status.getMaxRetryCount());
         task.setFollowRedirects(status.isFollowRedirects());
         task.setFallbackToSingleThread(status.isFallbackToSingleThread());
+        task.inspectResult = status.getInspectResult();
+        if (task.inspectResult != null) {
+            task.inspectResult.setResolvedDestFile(restoredDestFile);
+            task.supportRange = task.inspectResult.isSupportRange();
+        } else {
+            task.supportRange = status.isSupportRange();
+        }
         task.setUseSegmentTags(status.isUseSegmentTags());
         task.failedException = status.getFailedException();
-        task.initialSegmentStatusses = status.getSegmentStatuss();
+        task.initialSegmentStatuses = status.getSegmentStatuss();
         return task;
     }
 
@@ -611,7 +654,7 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
         currentSpeed = 0;
         currentRemainingTime = -1;
         StartYier yier = this.startYier;
-        if (yier != null) yier.onStart(tag, totalLength);
+        if (yier != null) yier.onStart(tag, url, destFile, totalLength);
     }
 
     protected void notifyCompleted() {
@@ -621,7 +664,11 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
                 progressIncreaseYier.onProgressIncrease(tag, remainingBytes);
             }
         }
-        resetSpeed();
+        currentSpeed = 0;
+        currentRemainingTime = -1;
+        bytesSinceLastSpeedCalculation.set(0);
+        downloadProgressHistory.clear();
+        lastProgressCallbackTime.set(0);
         stopTimers();
         CompletedYier yier = this.completedYier;
         if (yier != null) yier.onCompleted(tag);
@@ -659,8 +706,8 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
                 startTimers();
                 new Thread(() -> {
                     try {
-                        List<SegmentStates> initSegmentStatusses = initialSegmentStatusses;
-                        if (initSegmentStatusses != null && !initSegmentStatusses.isEmpty()) {
+                        List<SegmentStates> initSegmentStatuses = initialSegmentStatuses;
+                        if (initSegmentStatuses != null && !initSegmentStatuses.isEmpty()) {
                             long currentDownloaded = totalDownloaded.get();
                             if (currentDownloaded > 0) {
                                 boolean fileValid = destFile != null && destFile.exists() && destFile.length() >= currentDownloaded && destFile.length() <= getLength();
@@ -669,16 +716,16 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
                                         throw new IOException("断点续传失败，本地文件不存在或损坏");
                                     } else {
                                         totalDownloaded.set(0);
-                                        initialSegmentStatusses = null;
-                                        initSegmentStatusses = null;
+                                        initialSegmentStatuses = null;
+                                        initSegmentStatuses = null;
                                     }
                                 }
                             }
-                            if (initSegmentStatusses != null) {
+                            if (initSegmentStatuses != null) {
                                 ensureFileExists();
                                 activeSegments.clear();
                                 notifyStart();
-                                for (SegmentStates segmentStates : initSegmentStatusses) {
+                                for (SegmentStates segmentStates : initSegmentStatuses) {
                                     DownloadSegment segment = new DownloadSegment(segmentStates.getStartOffset(), segmentStates.getEndOffset());
                                     segment.stopBoundary = segmentStates.getStopBoundary();
                                     segment.downloader.setDownloaded(segmentStates.getDownloaded());
@@ -686,12 +733,14 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
                                     activeSegments.add(segment);
                                     segment.downloader.startDownload();
                                 }
-                                initialSegmentStatusses = null;
+                                initialSegmentStatuses = null;
                             }
                         }
-                        if (initSegmentStatusses == null) {
+                        if (initSegmentStatuses == null) {
                             InspectResult inspectResult = inspect();
                             if (inspectResult == null) throw new IOException("无法获取网络状态");
+                            this.inspectResult = inspectResult;
+                            this.supportRange = inspectResult.isSupportRange();
                             if (inspectResult.getResolvedDestFile() != null) {
                                 destFile = inspectResult.getResolvedDestFile();
                             }
@@ -948,7 +997,12 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
 
     @Override
     public InspectResult inspect() throws IOException {
-        return DownloadInspector.inspect(url, destFile, autoResolveName);
+        InspectResult result = DownloadInspector.inspect(url, destFile, autoResolveName);
+        this.inspectResult = result;
+        if (result != null) {
+            this.supportRange = result.isSupportRange();
+        }
+        return result;
     }
 
     @Override
@@ -1003,7 +1057,7 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
     public boolean resumeDownload() {
         int stat = status.get();
         if (stat == STATUS_PAUSED || stat == STATUS_FAILED) {
-            if (activeSegments.isEmpty() && initialSegmentStatusses != null) {
+            if (activeSegments.isEmpty() && initialSegmentStatuses != null) {
                 return false;
             }
             if (compareAndSetStatus(stat, STATUS_DOWNLOADING)) {
@@ -1038,6 +1092,11 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
     @Override
     public long getDownloaded() {
         return totalDownloaded.get();
+    }
+
+    @Override
+    public double getProgress() {
+        return getDownloaded() / (double) getLength();
     }
 
     @Override
@@ -1160,7 +1219,6 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
         return this;
     }
 
-
     public MultiThreadDownloadTask setProgressIncreaseYier(long intervalMs, ProgressIncreaseYier progressIncreaseYier) {
         if (intervalMs < 0) throw new IllegalArgumentException("进度增加回调间隔必须大于等于 0 毫秒");
         this.progressIncreaseIntervalMs = intervalMs;
@@ -1202,5 +1260,81 @@ public class MultiThreadDownloadTask implements DownloaderInterface<MultiThreadD
     public MultiThreadDownloadTask setExitYier(ExitYier<TaskStates> exitYier) {
         this.exitYier = exitYier;
         return this;
+    }
+
+    public static class SegmentSnapshot {
+        private final String tag;
+        private final long startOffset;
+        private final long endOffset;
+        private final long stopBoundary;
+        private final long downloaded;
+        private final int status;
+
+        public SegmentSnapshot(String tag, long startOffset, long endOffset, long stopBoundary, long downloaded, int status) {
+            this.tag = tag;
+            this.startOffset = startOffset;
+            this.endOffset = endOffset;
+            this.stopBoundary = stopBoundary;
+            this.downloaded = downloaded;
+            this.status = status;
+        }
+
+        public String getTag() {
+            return tag;
+        }
+
+        public long getStartOffset() {
+            return startOffset;
+        }
+
+        public long getEndOffset() {
+            return endOffset;
+        }
+
+        public long getStopBoundary() {
+            return stopBoundary;
+        }
+
+        public long getDownloaded() {
+            return downloaded;
+        }
+
+        public int getStatus() {
+            return status;
+        }
+    }
+
+    public List<SegmentSnapshot> getSegmentSnapshots() {
+        List<SegmentSnapshot> snapshots = new ArrayList<>();
+        if (!activeSegments.isEmpty()) {
+            for (DownloadSegment segment : activeSegments) {
+                snapshots.add(new SegmentSnapshot(
+                        segment.downloader.getTag(),
+                        segment.startOffset,
+                        segment.endOffset,
+                        segment.stopBoundary,
+                        segment.downloader.getDownloaded(),
+                        segment.downloader.getStatus()
+                ));
+            }
+        } else if (initialSegmentStatuses != null && !initialSegmentStatuses.isEmpty()) {
+            String baseTag = (tag == null || tag.isEmpty()) ? "" : tag;
+            for (SegmentStates ss : initialSegmentStatuses) {
+                String segTag = ss.getTag();
+                if ((segTag == null || segTag.isEmpty()) && useSegmentTags) {
+                    String endStr = ss.getEndOffset() == -1 ? "MAX" : String.valueOf(ss.getEndOffset());
+                    segTag = baseTag + "[" + ss.getStartOffset() + "-" + endStr + "]";
+                }
+                snapshots.add(new SegmentSnapshot(
+                        segTag,
+                        ss.getStartOffset(),
+                        ss.getEndOffset(),
+                        ss.getStopBoundary(),
+                        ss.getDownloaded(),
+                        ss.getStatus()
+                ));
+            }
+        }
+        return snapshots;
     }
 }

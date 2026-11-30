@@ -4,6 +4,8 @@ import com.longx.intelligent.lib.longdownloadengine.core.client.HttpClient;
 import com.longx.intelligent.lib.longdownloadengine.core.downloader.Downloader;
 import com.longx.intelligent.lib.longdownloadengine.core.downloader.PartDownloader;
 import com.longx.intelligent.lib.longdownloadengine.core.io.DownloadFile;
+import com.longx.intelligent.lib.longdownloadengine.core.io.FileRecordRestorerRegistry;
+import com.longx.intelligent.lib.longdownloadengine.core.io.JavaDownloadFileRestorer;
 import com.longx.intelligent.lib.longdownloadengine.core.task.MultiThreadDownloadTask;
 import com.longx.intelligent.lib.longdownloadengine.core.task.SingleThreadDownloadTask;
 
@@ -61,5 +63,9 @@ public class LongDownloadEngine {
 
     public static void setClientConfigurator(HttpClient.OkHttpClientConfigurator customConfigurator){
         HttpClient.setConfigurator(customConfigurator);
+    }
+
+    public static void enableJavaFileSupport() {
+        FileRecordRestorerRegistry.register(new JavaDownloadFileRestorer());
     }
 }

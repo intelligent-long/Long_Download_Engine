@@ -9,6 +9,7 @@ import android.provider.OpenableColumns;
 import androidx.documentfile.provider.DocumentFile;
 
 import com.longx.intelligent.lib.longdownloadengine.core.io.DownloadFile;
+import com.longx.intelligent.lib.longdownloadengine.core.io.FileRecord;
 import com.longx.intelligent.lib.longdownloadengine.core.io.RandomAccessOutput;
 
 import java.io.IOException;
@@ -17,6 +18,10 @@ import java.io.IOException;
  * Created by LONG on 2026/9/8 at 上午7:03.
  */
 public class UriDownloadFile implements DownloadFile {
+    public static final String RECORD_TYPE = "android_uri";
+    public static final String KEY_URI = "uri";
+    public static final String KEY_IS_TREE_URI = "is_tree_uri";
+
     private Context context;
     private Uri uri;
     private boolean isTreeUri;
@@ -25,7 +30,7 @@ public class UriDownloadFile implements DownloadFile {
     }
 
     public UriDownloadFile(Context context, Uri uri, boolean isTreeUri) {
-        this.context = context.getApplicationContext();
+        this.context = context != null ? context.getApplicationContext() : null;
         this.uri = uri;
         this.isTreeUri = isTreeUri;
     }
@@ -34,9 +39,13 @@ public class UriDownloadFile implements DownloadFile {
         return uri;
     }
 
+    public boolean isTreeUri() {
+        return isTreeUri;
+    }
+
     @Override
     public boolean exists() {
-        if (uri == null) return false;
+        if (uri == null || context == null) return false;
         try {
             DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
             if (documentFile != null && documentFile.exists()) {
@@ -52,42 +61,75 @@ public class UriDownloadFile implements DownloadFile {
 
     @Override
     public boolean isDirectory() {
+        if (uri == null || context == null) return false;
         DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
         return documentFile != null && documentFile.isDirectory();
     }
 
     @Override
     public String getName() {
-        try (Cursor cursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                if (index != -1) {
-                    return cursor.getString(index);
+        if (uri == null) return null;
+        if (context != null) {
+            try (Cursor cursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                    if (index != -1) {
+                        return cursor.getString(index);
+                    }
                 }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
-        }
-        DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
-        if (documentFile != null && documentFile.getName() != null) {
-            return documentFile.getName();
+            DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
+            if (documentFile != null && documentFile.getName() != null) {
+                return documentFile.getName();
+            }
         }
         return uri.getLastPathSegment() != null ? uri.getLastPathSegment() : "unknown_file";
     }
 
     @Override
-    public long length() {
-        try (Cursor cursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
-            if (cursor != null && cursor.moveToFirst()) {
-                int index = cursor.getColumnIndex(OpenableColumns.SIZE);
-                if (index != -1) {
-                    return cursor.getLong(index);
-                }
-            }
-        } catch (Exception ignored) {
+    public String getPath() {
+        if (uri == null) {
+            return "";
         }
-        DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
-        if (documentFile != null && documentFile.exists()) {
-            return documentFile.length();
+        if ("file".equalsIgnoreCase(uri.getScheme())) {
+            return uri.getPath() != null ? uri.getPath() : "";
+        }
+        if (context != null) {
+            String[] projection = {"_data"};
+            try (Cursor cursor = context.getContentResolver().query(uri, projection, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int columnIndex = cursor.getColumnIndex("_data");
+                    if (columnIndex != -1) {
+                        String path = cursor.getString(columnIndex);
+                        if (path != null) {
+                            return path;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return uri.toString();
+    }
+
+    @Override
+    public long length() {
+        if (uri == null) return 0;
+        if (context != null) {
+            try (Cursor cursor = context.getContentResolver().query(uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    int index = cursor.getColumnIndex(OpenableColumns.SIZE);
+                    if (index != -1) {
+                        return cursor.getLong(index);
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+            DocumentFile documentFile = isTreeUri ? DocumentFile.fromTreeUri(context, uri) : DocumentFile.fromSingleUri(context, uri);
+            if (documentFile != null && documentFile.exists()) {
+                return documentFile.length();
+            }
         }
         return 0;
     }
@@ -146,10 +188,22 @@ public class UriDownloadFile implements DownloadFile {
 
     @Override
     public RandomAccessOutput openForWrite() throws IOException {
+        if (context == null || uri == null) {
+            throw new IOException("Context or Uri is null");
+        }
         ParcelFileDescriptor parcelFileDescriptor = context.getContentResolver().openFileDescriptor(uri, "rw");
         if (parcelFileDescriptor == null) {
             throw new IOException("ContentResolver failed to open file descriptor for uri: " + uri);
         }
         return new AndroidRandomAccessOutput(parcelFileDescriptor);
+    }
+
+    @Override
+    public FileRecord toRecord() {
+        FileRecord record = new FileRecord();
+        record.setType(RECORD_TYPE);
+        record.put(KEY_URI, uri != null ? uri.toString() : null);
+        record.put(KEY_IS_TREE_URI, String.valueOf(isTreeUri));
+        return record;
     }
 }

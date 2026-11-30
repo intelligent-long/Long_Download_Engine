@@ -38,6 +38,7 @@ public interface DownloaderInterface<T extends DownloaderInterface<T>> {
     boolean resumeDownload();
     void stopDownload();
     long getDownloaded();
+    double getProgress();
     boolean hasStarted();
     boolean isInDownloading();
     boolean isStopped();

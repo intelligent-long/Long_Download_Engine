@@ -318,7 +318,12 @@ public class PartDownloader extends AbstractDownloader<PartDownloader> {
         if (endOffset != -1 && requestStart > endOffset) {
             stopTimers();
             if (changeStatus(STATUS_STARTED, STATUS_COMPLETED) || changeStatus(STATUS_IDLE, STATUS_COMPLETED)) {
-                resetSpeedAndCallIntervalYiers();
+                currentSpeed = 0;
+                currentRemainingTime = -1;
+                bytesSinceLastSpeedCalculation.set(0);
+                downloadProgressHistory.clear();
+                lastProgressCallbackTime = 0;
+                stopTimers();
                 notifyCompleted();
             }
             return true;
@@ -364,7 +369,12 @@ public class PartDownloader extends AbstractDownloader<PartDownloader> {
                     if (code == 416) {
                         stopTimers();
                         if (changeStatus(stat, STATUS_COMPLETED) || changeStatus(STATUS_STARTED, STATUS_COMPLETED) || changeStatus(STATUS_DOWNLOADING, STATUS_COMPLETED)) {
-                            resetSpeedAndCallIntervalYiers();
+                            currentSpeed = 0;
+                            currentRemainingTime = -1;
+                            bytesSinceLastSpeedCalculation.set(0);
+                            downloadProgressHistory.clear();
+                            lastProgressCallbackTime = 0;
+                            stopTimers();
                             notifyCompleted();
                         }
                         return;
@@ -453,7 +463,11 @@ public class PartDownloader extends AbstractDownloader<PartDownloader> {
                                 progressIncreaseYier.onProgressIncrease(tag, remainingBytes);
                             }
                         }
-                        resetSpeedAndCallIntervalYiers();
+                        currentSpeed = 0;
+                        currentRemainingTime = -1;
+                        bytesSinceLastSpeedCalculation.set(0);
+                        downloadProgressHistory.clear();
+                        lastProgressCallbackTime = 0;
                         stopTimers();
                         if (changeStatus(STATUS_DOWNLOADING, STATUS_COMPLETED)) {
                             notifyCompleted();

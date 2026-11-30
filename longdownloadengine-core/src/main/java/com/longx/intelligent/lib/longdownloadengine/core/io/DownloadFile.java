@@ -9,9 +9,16 @@ public interface DownloadFile {
     boolean exists();
     boolean isDirectory();
     String getName();
+    String getPath();
     long length();
     DownloadFile generateUniqueFile(String fileName);
     void createDirs();
     void createNewFile() throws IOException;
     RandomAccessOutput openForWrite() throws IOException;
+
+    default FileRecord toRecord() {
+        FileRecord record = new FileRecord();
+        record.setType(getClass().getName());
+        return record;
+    }
 }

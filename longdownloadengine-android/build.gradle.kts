@@ -6,13 +6,13 @@ plugins {
 group = "com.longx.intelligent.lib.longdownloadengine.android"
 version = "1.0"
 val artifact = "longdownloadengine-android"
-val manualBuildTime = "2026 年 9 月 27 日"
+val buildTime = "2026 年 12 月 1 日"
 
 val generatedSourcesDir = layout.projectDirectory.dir("src/main/java")
 
 val generateBuildInfoTask = tasks.register("generateBuildInfo") {
     inputs.property("version", project.version.toString())
-    inputs.property("buildTime", manualBuildTime)
+    inputs.property("buildTime", buildTime)
     outputs.dir(generatedSourcesDir)
     doLast {
         val outDir = generatedSourcesDir.asFile
@@ -25,7 +25,7 @@ val generateBuildInfoTask = tasks.register("generateBuildInfo") {
 
             public class BuildInfo {
                 public static final String VERSION = "${project.version}";
-                public static final String BUILD_TIME = "$manualBuildTime";
+                public static final String BUILD_TIME = "$buildTime";
             }
         """.trimIndent())
     }

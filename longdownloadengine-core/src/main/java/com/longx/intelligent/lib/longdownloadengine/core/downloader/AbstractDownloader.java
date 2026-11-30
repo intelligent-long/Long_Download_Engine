@@ -236,6 +236,11 @@ public abstract class AbstractDownloader<T extends AbstractDownloader<T>> implem
         return downloaded.get();
     }
 
+    @Override
+    public double getProgress() {
+        return getDownloaded() / (double) getLength();
+    }
+
     protected void cancelCall() {
         Call c = this.call;
         if (c != null && !c.isCanceled()) {
@@ -291,7 +296,7 @@ public abstract class AbstractDownloader<T extends AbstractDownloader<T>> implem
     protected void notifyStart() {
         StartYier yier = this.startYier;
         if (yier != null) {
-            yier.onStart(tag, length);
+            yier.onStart(tag, url, destFile, length);
         }
     }
 

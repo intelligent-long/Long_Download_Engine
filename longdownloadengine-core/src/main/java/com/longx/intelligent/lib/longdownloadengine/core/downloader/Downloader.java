@@ -357,7 +357,11 @@ public class Downloader extends AbstractDownloader<Downloader> {
                         if (code == 416) {
                             if (downloaded.get() > 0 && (length <= 0 || downloaded.get() == length)) {
                                 if (changeStatus(stat, STATUS_COMPLETED) || changeStatus(STATUS_STARTED, STATUS_COMPLETED) || changeStatus(STATUS_DOWNLOADING, STATUS_COMPLETED)) {
-                                    resetSpeedAndCallIntervalYiers();
+                                    currentSpeed = 0;
+                                    currentRemainingTime = -1;
+                                    bytesSinceLastSpeedCalculation.set(0);
+                                    downloadProgressHistory.clear();
+                                    lastProgressCallbackTime = 0;
                                     stopTimers();
                                     notifyCompleted();
                                 }
@@ -432,7 +436,11 @@ public class Downloader extends AbstractDownloader<Downloader> {
                                 progressIncreaseYier.onProgressIncrease(tag, remainingBytes);
                             }
                         }
-                        resetSpeedAndCallIntervalYiers();
+                        currentSpeed = 0;
+                        currentRemainingTime = -1;
+                        bytesSinceLastSpeedCalculation.set(0);
+                        downloadProgressHistory.clear();
+                        lastProgressCallbackTime = 0;
                         stopTimers();
                         if (changeStatus(STATUS_DOWNLOADING, STATUS_COMPLETED)) {
                             notifyCompleted();
