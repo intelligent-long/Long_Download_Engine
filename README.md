@@ -143,6 +143,16 @@
 ### 下载前检查
 ```java
         InspectResult inspect = downloader.inspect(); // 检查下载文件数据
+        InspectResult inspect = DownloadInspector.inspect(url, destFile, autoResolveName); // 检查下载文件数据
+```
+
+### 启用平台支持
+```java
+        // 启用 Java File 支持（默认启用）
+        LongDownloadEngine.enableJavaFileSupport(this);
+
+        // 启用 Android Uri 支持（Android项目需手动启用）
+        LongDownloadEngine.enableAndroidUriSupport(this);
 ```
 
 ### 配置 HTTP Client
@@ -169,3 +179,127 @@
         LongDownloadEngine.newDownloader(url, new UriDownloadFile(context, uri, isTreeUri))
                 .startDownload();
 ```
+
+### 自定义实现平台支持
+1. 实现 RandomAccessOutput</br>
+提供随机定位写入、调整大小和字节写入能力，供下载器写入数据使用。
+```java
+public class CustomRandomAccessOutput implements RandomAccessOutput {
+    @Override
+    public void seek(long offset) throws IOException {
+        // 定位到指定字节偏移量
+    }
+
+    @Override
+    public void setLength(long length) throws IOException {
+        // 设置目标大小
+    }
+
+    @Override
+    public void write(byte[] b, int off, int len) throws IOException {
+        // 写入数据
+    }
+
+    @Override
+    public void close() throws IOException {
+        // 释放底层资源
+    }
+}
+```
+2. 实现 DownloadFile</br>
+封装自定义存储介质的文件/目录操作，并通过 toRecord() 导出 FileRecord 以支持任务退出与恢复。
+```java
+public class CustomDownloadFile implements DownloadFile {
+    public static final String RECORD_TYPE = "custom_storage";
+    public static final String KEY_PATH = "path";
+
+    private final String path;
+
+    public CustomDownloadFile(String path) {
+        this.path = path;
+    }
+
+    @Override
+    public boolean exists() {
+        return false;
+    }
+
+    @Override
+    public boolean isDirectory() {
+        return false;
+    }
+
+    @Override
+    public String getName() {
+        return null;
+    }
+
+    @Override
+    public String getPath() {
+        return path != null ? path : "";
+    }
+
+    @Override
+    public long length() {
+        return 0;
+    }
+
+    @Override
+    public DownloadFile generateUniqueFile(String fileName) {
+        return new CustomDownloadFile(path + "/" + fileName);
+    }
+
+    @Override
+    public void createDirs() {
+    }
+
+    @Override
+    public void createNewFile() throws IOException {
+    }
+
+    @Override
+    public RandomAccessOutput openForWrite() throws IOException {
+        return new CustomRandomAccessOutput();
+    }
+
+    @Override
+    public FileRecord toRecord() {
+        FileRecord record = new FileRecord();
+        record.setType(RECORD_TYPE);
+        record.put(KEY_PATH, path);
+        return record;
+    }
+}
+```
+3. 实现 FileRecordRestorer 并注册</br>
+用于从退出导出的 FileRecord 中恢复 DownloadFile 实例。
+```java
+public class CustomDownloadFileRestorer implements FileRecordRestorer {
+    @Override
+    public String supportedType() {
+        return CustomDownloadFile.RECORD_TYPE;
+    }
+
+    @Override
+    public DownloadFile restore(FileRecord record) {
+        if (record == null) {
+            return null;
+        }
+        String path = record.get(CustomDownloadFile.KEY_PATH);
+        return path != null ? new CustomDownloadFile(path) : null;
+    }
+}
+
+// 注册自定义恢复器
+FileRecordRestorerRegistry.register(new CustomDownloadFileRestorer());
+```
+4. 传入下载器或任务使用
+```java
+DownloadFile customFile = new CustomDownloadFile("/custom/path/target.bin");
+
+LongDownloadEngine.newMultiThreadDownloadTask(url, customFile, 8)
+        .setTag("CUSTOM_TAG")
+        .startDownload();
+```
+
+
