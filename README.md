@@ -297,7 +297,7 @@ FileRecordRestorerRegistry.register(new CustomDownloadFileRestorer());
 ```java
 DownloadFile customFile = new CustomDownloadFile("/custom/path/target.bin");
 
-LongDownloadEngine.newMultiThreadDownloadTask(url, customFile, 8)
+LongDownloadEngine.newMultiThreadDownloadTask(url, customFile, 7)
         .setTag("CUSTOM_TAG")
         .startDownload();
 ```
